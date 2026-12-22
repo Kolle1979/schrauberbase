@@ -46,19 +46,47 @@
           <code class="px-1 py-0.5 rounded bg-slate-800 text-slate-200">"…"</code> für genaue Wortfolgen.
         </p>
       </div>
+
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <select id="makeFilter" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <select id="makeFilter" aria-label="Marke filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="all">Alle Marken</option>
         </select>
-        <select id="categoryFilter" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <select id="modelFilter" aria-label="Modell filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="all">Alle Modelle</option>
+        </select>
+        <select id="generationFilter" aria-label="Baureihe filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="all">Alle Baureihen</option>
+        </select>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <select id="categoryFilter" aria-label="Kategorie filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="all">Alle Kategorien</option>
         </select>
-        <select id="statusFilter" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <select id="entryTypeFilter" aria-label="Eintragstyp filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="all">Alle Typen</option>
+          <option value="repair_case">Reparaturfall</option>
+          <option value="recall">Rückruf (KBA / Hersteller)</option>
+        </select>
+        <select id="outcomeFilter" aria-label="Lösungsstatus filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="all">Alle Lösungsstatus</option>
+          <option value="solved_confirmed">Gelöst bestätigt</option>
+          <option value="probable_fix">Wahrscheinliche Lösung</option>
+          <option value="unsolved">Ungelöst</option>
+          <option value="unknown">Status unbekannt</option>
+        </select>
+        <select id="statusFilter" aria-label="Prüfstatus filtern" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-sm text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500">
           <option value="all">Alle Prüfstatus (inkl. Entwurf)</option>
           <option value="plausible">Nur Geprüft / Plausibel</option>
           <option value="draft">Nur Entwurf (draft)</option>
           <option value="rejected">Nur Abgelehnt</option>
         </select>
+      </div>
+
+      <div class="flex justify-end">
+        <button id="resetFiltersBtn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+          Filter zurücksetzen
+        </button>
       </div>
     </section>
 
@@ -76,8 +104,13 @@
     const els = {
       search: document.getElementById('searchInput'),
       make: document.getElementById('makeFilter'),
+      model: document.getElementById('modelFilter'),
+      generation: document.getElementById('generationFilter'),
       category: document.getElementById('categoryFilter'),
+      entryType: document.getElementById('entryTypeFilter'),
+      outcome: document.getElementById('outcomeFilter'),
       status: document.getElementById('statusFilter'),
+      resetFiltersBtn: document.getElementById('resetFiltersBtn'),
       results: document.getElementById('results'),
       errorBox: document.getElementById('errorBox'),
       countBadge: document.getElementById('countBadge'),
@@ -195,6 +228,42 @@
       return orGroups.some(andTerms => andTerms.every(term => matchTerm(haystack, term)));
     }
 
+    function populateModelFilter() {
+      const makeVal = els.make.value;
+      const models = new Set();
+      allFaults.forEach(f => {
+        (f.fault_vehicles || []).forEach(v => {
+          if (makeVal !== 'all' && v.make !== makeVal) return;
+          if (v.model) models.add(v.model);
+        });
+      });
+
+      const currentModel = els.model.value;
+      const sorted = Array.from(models).sort();
+      els.model.innerHTML = '<option value="all">Alle Modelle</option>' +
+        sorted.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      els.model.value = sorted.includes(currentModel) ? currentModel : 'all';
+    }
+
+    function populateGenerationFilter() {
+      const makeVal = els.make.value;
+      const modelVal = els.model.value;
+      const generations = new Set();
+      allFaults.forEach(f => {
+        (f.fault_vehicles || []).forEach(v => {
+          if (makeVal !== 'all' && v.make !== makeVal) return;
+          if (modelVal !== 'all' && v.model !== modelVal) return;
+          if (v.generation) generations.add(v.generation);
+        });
+      });
+
+      const currentGen = els.generation.value;
+      const sorted = Array.from(generations).sort();
+      els.generation.innerHTML = '<option value="all">Alle Baureihen</option>' +
+        sorted.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+      els.generation.value = sorted.includes(currentGen) ? currentGen : 'all';
+    }
+
     function populateFilters(faults) {
       const makes = new Set();
       const categories = new Set();
@@ -204,27 +273,46 @@
       });
 
       const currentMake = els.make.value;
+      const sortedMakes = Array.from(makes).sort();
       els.make.innerHTML = '<option value="all">Alle Marken</option>' +
-        Array.from(makes).sort().map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
-      if (Array.from(makes).includes(currentMake)) els.make.value = currentMake;
+        sortedMakes.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      els.make.value = sortedMakes.includes(currentMake) ? currentMake : 'all';
+
+      populateModelFilter();
+      populateGenerationFilter();
 
       const currentCat = els.category.value;
+      const sortedCats = Array.from(categories).sort();
       els.category.innerHTML = '<option value="all">Alle Kategorien</option>' +
-        Array.from(categories).sort().map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-      if (Array.from(categories).includes(currentCat)) els.category.value = currentCat;
+        sortedCats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      els.category.value = sortedCats.includes(currentCat) ? currentCat : 'all';
     }
 
     function render() {
       const rawQuery = els.search.value;
       const makeVal = els.make.value;
+      const modelVal = els.model.value;
+      const genVal = els.generation.value;
       const catVal = els.category.value;
+      const entryTypeVal = els.entryType.value;
+      const outcomeVal = els.outcome.value;
       const statusVal = els.status.value;
 
       const filtered = allFaults.filter(f => {
         if (statusVal !== 'all' && f.review_status !== statusVal) return false;
         if (catVal !== 'all' && f.category !== catVal) return false;
-        const vehicles = f.fault_vehicles || [];
-        if (makeVal !== 'all' && !vehicles.some(v => v.make === makeVal)) return false;
+        if (entryTypeVal !== 'all' && f.entry_type !== entryTypeVal) return false;
+        if (outcomeVal !== 'all' && f.outcome !== outcomeVal) return false;
+
+        if (makeVal !== 'all' || modelVal !== 'all' || genVal !== 'all') {
+          const vehicles = f.fault_vehicles || [];
+          const vehicleMatches = vehicles.some(v =>
+            (makeVal === 'all' || v.make === makeVal) &&
+            (modelVal === 'all' || v.model === modelVal) &&
+            (genVal === 'all' || v.generation === genVal)
+          );
+          if (!vehicleMatches) return false;
+        }
 
         return matchesSearch(f._haystack, rawQuery);
       });
@@ -353,9 +441,33 @@
     }
 
     els.search.addEventListener('input', render);
-    els.make.addEventListener('change', render);
+    els.make.addEventListener('change', () => {
+      populateModelFilter();
+      populateGenerationFilter();
+      render();
+    });
+    els.model.addEventListener('change', () => {
+      populateGenerationFilter();
+      render();
+    });
+    els.generation.addEventListener('change', render);
     els.category.addEventListener('change', render);
+    els.entryType.addEventListener('change', render);
+    els.outcome.addEventListener('change', render);
     els.status.addEventListener('change', render);
+    els.resetFiltersBtn.addEventListener('click', () => {
+      els.search.value = '';
+      els.make.value = 'all';
+      populateModelFilter();
+      els.model.value = 'all';
+      populateGenerationFilter();
+      els.generation.value = 'all';
+      els.category.value = 'all';
+      els.entryType.value = 'all';
+      els.outcome.value = 'all';
+      els.status.value = 'all';
+      render();
+    });
     els.refreshBtn.addEventListener('click', loadFaults);
 
     loadFaults();
