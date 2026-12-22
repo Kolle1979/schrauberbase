@@ -29,6 +29,10 @@
   </header>
 
   <main class="max-w-5xl mx-auto px-4 py-5 space-y-5">
+    <div class="rounded-xl bg-amber-950/35 border border-amber-800/60 px-4 py-2.5 text-xs text-amber-200/90 leading-relaxed">
+      <strong class="text-amber-200">Hinweis:</strong> Quellenbasierte Halterberichte und Rückruf-Zusammenfassungen (überwiegend im Entwurfsstatus) – keine fachlich geprüfte Reparaturanleitung.
+    </div>
+
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
       <div class="space-y-1.5">
         <label for="searchInput" class="sr-only">Freitextsuche</label>
@@ -83,7 +87,12 @@
         </select>
       </div>
 
-      <div class="flex justify-end">
+      <div class="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+        <select id="sortFilter" aria-label="Sortierung" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="newest">Sortierung: Neueste zuerst</option>
+          <option value="solved_first">Sortierung: Gelöste zuerst</option>
+          <option value="title_asc">Sortierung: Titel A–Z</option>
+        </select>
         <button id="resetFiltersBtn" type="button" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
           Filter zurücksetzen
         </button>
@@ -110,6 +119,7 @@
       entryType: document.getElementById('entryTypeFilter'),
       outcome: document.getElementById('outcomeFilter'),
       status: document.getElementById('statusFilter'),
+      sort: document.getElementById('sortFilter'),
       resetFiltersBtn: document.getElementById('resetFiltersBtn'),
       results: document.getElementById('results'),
       errorBox: document.getElementById('errorBox'),
@@ -125,6 +135,17 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+    }
+
+    function safeUrl(raw) {
+      if (!raw) return null;
+      try {
+        const u = new URL(String(raw).trim());
+        if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+        return null;
+      } catch {
+        return null;
+      }
     }
 
     function statusBadge(status) {
@@ -288,6 +309,35 @@
       els.category.value = sortedCats.includes(currentCat) ? currentCat : 'all';
     }
 
+    function sortFaults(list, sortMode) {
+      const outcomeRank = { solved_confirmed: 0, probable_fix: 1, unknown: 2, unsolved: 3 };
+      const arr = [...list];
+      if (sortMode === 'solved_first') {
+        arr.sort((a, b) => {
+          const ra = outcomeRank[a.outcome] ?? 9;
+          const rb = outcomeRank[b.outcome] ?? 9;
+          if (ra !== rb) return ra - rb;
+          return new Date(b.created_at || 0) - new Date(a.created_at || 0);
+        });
+      } else if (sortMode === 'title_asc') {
+        arr.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'de'));
+      } else {
+        arr.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+      }
+      return arr;
+    }
+
+    function scrollToHashTarget() {
+      const h = window.location.hash || '';
+      if (!h.startsWith('#fall=')) return;
+      const id = decodeURIComponent(h.slice('#fall='.length));
+      const target = document.getElementById('fall-' + id);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      target.classList.add('ring-2', 'ring-blue-500');
+      setTimeout(() => target.classList.remove('ring-2', 'ring-blue-500'), 2500);
+    }
+
     function render() {
       const rawQuery = els.search.value;
       const makeVal = els.make.value;
@@ -297,8 +347,9 @@
       const entryTypeVal = els.entryType.value;
       const outcomeVal = els.outcome.value;
       const statusVal = els.status.value;
+      const sortVal = els.sort.value;
 
-      const filtered = allFaults.filter(f => {
+      const filtered = sortFaults(allFaults.filter(f => {
         if (statusVal !== 'all' && f.review_status !== statusVal) return false;
         if (catVal !== 'all' && f.category !== catVal) return false;
         if (entryTypeVal !== 'all' && f.entry_type !== entryTypeVal) return false;
@@ -315,7 +366,7 @@
         }
 
         return matchesSearch(f._haystack, rawQuery);
-      });
+      }), sortVal);
 
       els.countBadge.textContent = `${filtered.length} von ${allFaults.length} Fällen`;
 
@@ -336,7 +387,7 @@
         const noiseNotes = sources.map(s => s.ignored_noise_summary).filter(Boolean);
 
         return `
-        <article class="rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm">
+        <article id="fall-${esc(f.id)}" class="scroll-mt-20 rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:p-5 space-y-4 shadow-sm transition">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -346,7 +397,12 @@
               </div>
               <h2 class="text-base sm:text-lg font-semibold text-white pt-1">${esc(f.title)}</h2>
             </div>
-            ${confirmations.length ? `<span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-800">Praxis-Tests: ${workedCount}/${confirmations.length} erfolgreich</span>` : ''}
+            <div class="flex items-center gap-2">
+              ${confirmations.length ? `<span class="text-xs font-medium px-2.5 py-1 rounded-lg bg-emerald-950/70 text-emerald-300 border border-emerald-800">Praxis-Tests: ${workedCount}/${confirmations.length} erfolgreich</span>` : ''}
+              <button type="button" data-copy-id="${esc(f.id)}" class="copy-link-btn text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                Link kopieren
+              </button>
+            </div>
           </div>
 
           ${vehicles.length ? `
@@ -399,10 +455,12 @@
           ${sources.length ? `
           <div class="pt-1 flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span>Quellen:</span>
-            ${sources.map(s => s.url
-              ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline">${esc(s.source_type || 'Quelle')}${s.published_date ? ` (${esc(s.published_date)})` : ''} ↗</a>`
-              : `<span>${esc(s.source_type || 'Quelle')}${s.document_ref ? `: ${esc(s.document_ref)}` : ''}</span>`
-            ).join(' · ')}
+            ${sources.map(s => {
+              const href = safeUrl(s.url);
+              return href
+                ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="text-blue-400 hover:underline">${esc(s.source_type || 'Quelle')}${s.published_date ? ` (${esc(s.published_date)})` : ''} ↗</a>`
+                : `<span>${esc(s.source_type || 'Quelle')}${s.document_ref ? `: ${esc(s.document_ref)}` : ''}</span>`;
+            }).join(' · ')}
           </div>` : ''}
 
           ${(missing.length || noiseNotes.length) ? `
@@ -420,6 +478,23 @@
       }).join('');
     }
 
+    els.results.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.copy-link-btn');
+      if (!btn) return;
+      const id = btn.getAttribute('data-copy-id');
+      if (!id) return;
+      const url = `${window.location.origin}${window.location.pathname}#fall=${encodeURIComponent(id)}`;
+      window.history.replaceState(null, '', '#fall=' + encodeURIComponent(id));
+      try {
+        await navigator.clipboard.writeText(url);
+        const orig = btn.textContent;
+        btn.textContent = 'Kopiert ✓';
+        setTimeout(() => { btn.textContent = orig; }, 1500);
+      } catch {
+        window.location.hash = 'fall=' + encodeURIComponent(id);
+      }
+    });
+
     async function loadFaults() {
       els.errorBox.classList.add('hidden');
       els.countBadge.textContent = 'Lade…';
@@ -433,6 +508,7 @@
         allFaults = (data || []).map(f => ({ ...f, _haystack: buildHaystack(f) }));
         populateFilters(allFaults);
         render();
+        scrollToHashTarget();
       } catch (err) {
         els.errorBox.textContent = 'Fehler beim Laden aus Supabase: ' + (err.message || String(err));
         els.errorBox.classList.remove('hidden');
@@ -455,6 +531,7 @@
     els.entryType.addEventListener('change', render);
     els.outcome.addEventListener('change', render);
     els.status.addEventListener('change', render);
+    els.sort.addEventListener('change', render);
     els.resetFiltersBtn.addEventListener('click', () => {
       els.search.value = '';
       els.make.value = 'all';
@@ -466,9 +543,11 @@
       els.entryType.value = 'all';
       els.outcome.value = 'all';
       els.status.value = 'all';
+      els.sort.value = 'newest';
       render();
     });
     els.refreshBtn.addEventListener('click', loadFaults);
+    window.addEventListener('hashchange', scrollToHashTarget);
 
     loadFaults();
   </script>
